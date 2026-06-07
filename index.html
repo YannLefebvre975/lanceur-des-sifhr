@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lanceur de dés à 10 faces</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f0; min-height: 100vh; }
+
+/* ── CONFIG BANNER ── */
+#config-banner {
+  background: #fff3cd; border-bottom: 1px solid #ffc107;
+  padding: 10px 16px; font-size: 13px; color: #856404;
+  display: flex; align-items: center; gap: 8px;
+}
+#config-banner.ok { background: #d1e7dd; border-color: #0f5132; color: #0f5132; }
+#config-banner.err { background: #f8d7da; border-color: #842029; color: #842029; }
+
+/* ── ROLE SELECTOR ── */
+#role-screen {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; min-height: 90vh; gap: 16px; padding: 2rem;
+}
+#role-screen h1 { font-size: 20px; font-weight: 500; color: #1a1a1a; }
+#role-screen p { font-size: 14px; color: #666; text-align: center; }
+.role-btn {
+  width: 240px; padding: 14px;
+  border-radius: 12px; border: 1px solid #ddd;
+  background: #fff; cursor: pointer;
+  font-size: 15px; font-weight: 500; color: #1a1a1a;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.role-btn:hover { background: #f8f8f6; border-color: #bbb; }
+.role-btn:active { transform: scale(0.97); }
+.role-btn small { font-size: 12px; font-weight: 400; color: #888; }
+.role-btn.launcher { border-color: #378ADD; }
+.role-btn.launcher:hover { background: #e6f1fb; }
+.role-btn.viewer { border-color: #1D9E75; }
+.role-btn.viewer:hover { background: #e1f5ee; }
+
+/* ── MAIN APP ── */
+#app { display: none; padding: 1rem; max-width: 440px; margin: 0 auto; }
+.app-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 1rem;
+}
+.app-header h2 { font-size: 15px; font-weight: 500; color: #1a1a1a; }
+.role-badge {
+  font-size: 11px; padding: 3px 8px; border-radius: 20px;
+  font-weight: 500;
+}
+.role-badge.launcher { background: #e6f1fb; color: #185FA5; }
+.role-badge.viewer { background: #e1f5ee; color: #0F6E56; }
+
+.sync-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: #ccc;
+  display: inline-block; margin-right: 6px; transition: background 0.3s;
+}
+.sync-dot.live { background: #1D9E75; }
+.sync-dot.syncing { background: #EF9F27; animation: pulse 0.8s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+.setup-card {
+  background: #fff; border: 0.5px solid #e0e0d8;
+  border-radius: 12px; padding: 1rem; margin-bottom: 1rem;
+}
+.setup-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.setup-row:last-child { margin-bottom: 0; }
+.setup-label { font-size: 13px; color: #666; flex: 1; }
+.count-ctrl { display: flex; align-items: center; gap: 6px; }
+.count-ctrl button {
+  width: 28px; height: 28px; border-radius: 50%;
+  border: 0.5px solid #ddd; background: #f5f5f0;
+  color: #1a1a1a; font-size: 16px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.15s;
+}
+.count-ctrl button:hover { background: #ebebeb; }
+.count-ctrl button:disabled { opacity: 0.3; cursor: not-allowed; }
+.count-ctrl span { font-size: 15px; font-weight: 500; min-width: 20px; text-align: center; }
+.color-dot { width: 12px; height: 12px; border-radius: 50%; border: 0.5px solid #ddd; flex-shrink: 0; }
+.dot-white { background: #fff; border-color: #bbb; }
+.dot-red { background: #E24B4A; }
+
+.launch-btn {
+  width: 100%; padding: 10px;
+  background: #fff; border: 0.5px solid #ddd;
+  border-radius: 8px; color: #1a1a1a;
+  font-size: 15px; font-weight: 500; cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+  margin-bottom: 1rem;
+}
+.launch-btn:hover { background: #f5f5f0; }
+.launch-btn:active { transform: scale(0.98); }
+.launch-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.section-title { font-size: 12px; color: #888; margin-bottom: 8px; }
+.dice-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 1rem; }
+.die-wrap { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.die-svg-wrap { width: 100%; }
+.die-controls-row { display: flex; align-items: center; gap: 4px; }
+.adj-btn {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 0.5px solid #ddd; background: #f5f5f0;
+  color: #1a1a1a; font-size: 16px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.12s, transform 0.1s; line-height: 1;
+}
+.adj-btn:hover:not(:disabled) { background: #ebebeb; }
+.adj-btn:active:not(:disabled) { transform: scale(0.92); }
+.adj-btn:disabled { opacity: 0.2; cursor: not-allowed; }
+.lock-btn {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 0.5px solid #ddd; background: #f5f5f0;
+  color: #888; font-size: 14px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.lock-btn.locked { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+.ten-note { font-size: 10px; color: #aaa; text-align: center; }
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; }
+input[type=number] { -moz-appearance: textfield; }
+</style>
+</head>
+<body>
+
+<!-- ══ BANNIÈRE DE STATUT ══ -->
+<div id="config-banner">
+  ⚙️ Vérification de la connexion Supabase…
+</div>
+
+<!-- ══ ÉCRAN DE RÔLE ══ -->
+<div id="role-screen">
+  <h1>🎲 Lanceur de dés</h1>
+  <p>Choisissez votre rôle pour cette session</p>
+  <button class="role-btn launcher" onclick="selectRole('launcher')">
+    🎯 Lanceur de dés
+    <small>Vous contrôlez les dés</small>
+  </button>
+  <button class="role-btn viewer" onclick="selectRole('viewer')">
+    👁️ Spectateur
+    <small>Vous observez en temps réel</small>
+  </button>
+</div>
+
+<!-- ══ APPLICATION PRINCIPALE ══ -->
+<div id="app">
+  <div class="app-header">
+    <h2>
+      <span class="sync-dot" id="sync-dot"></span>
+      <span id="sync-label">Connexion…</span>
+    </h2>
+    <span class="role-badge" id="role-badge"></span>
+  </div>
+
+  <div id="setup-section">
+    <div class="setup-card">
+      <div class="setup-row">
+        <span class="color-dot dot-white"></span>
+        <span class="setup-label">Dés blancs</span>
+        <div class="count-ctrl">
+          <button id="wb-minus" onclick="changeCount('white',-1)">−</button>
+          <span id="white-count">3</span>
+          <button id="wb-plus" onclick="changeCount('white',1)">+</button>
+        </div>
+      </div>
+      <div class="setup-row">
+        <span class="color-dot dot-red"></span>
+        <span class="setup-label">Dés rouges</span>
+        <div class="count-ctrl">
+          <button id="rb-minus" onclick="changeCount('red',-1)">−</button>
+          <span id="red-count">2</span>
+          <button id="rb-plus" onclick="changeCount('red',1)">+</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="dice-section">
+    <p class="section-title" id="dice-label">Fixer des valeurs avant le lancer (optionnel)</p>
+    <div class="dice-grid" id="dice-grid"></div>
+    <button class="launch-btn" id="launch-btn" onclick="rollDice()">🎲 Lancer les dés</button>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//  ⚠️  REMPLACEZ CES DEUX VALEURS PAR LES VÔTRES
+// ══════════════════════════════════════════════
+const SUPABASE_URL  = 'VOTRE_URL_SUPABASE';       // ex: https://xxxx.supabase.co
+const SUPABASE_ANON = 'VOTRE_ANON_KEY_SUPABASE';  // ex: eyJhbGci...
+// ══════════════════════════════════════════════
+
+const ADJ_MAP = {1:[8,2],2:[1,3],3:[2,4],4:[3,5],5:[4,6],6:[5,7],7:[6,8],8:[7,1],9:null,10:'ten'};
+let supabase, channel;
+let whites=3, reds=2, dice=[], rolled=false;
+let currentRole=null;
+let isSyncing=false;
+
+// ── Init Supabase ──
+async function initSupabase() {
+  const banner = document.getElementById('config-banner');
+  try {
+    supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+    const { error } = await supabase.from('dice_state').select('id').limit(1);
+    if(error) throw error;
+    banner.className='ok';
+    banner.textContent='✅ Connecté à Supabase — choisissez votre rôle';
+  } catch(e) {
+    banner.className='err';
+    banner.textContent='❌ Impossible de se connecter à Supabase. Vérifiez URL et clé dans le fichier HTML.';
+    console.error(e);
+  }
+}
+
+// ── Rôle ──
+function selectRole(role) {
+  currentRole=role;
+  document.getElementById('role-screen').style.display='none';
+  document.getElementById('app').style.display='block';
+  const badge=document.getElementById('role-badge');
+  badge.textContent=role==='launcher'?'🎯 Lanceur':'👁️ Spectateur';
+  badge.className='role-badge '+(role==='launcher'?'launcher':'viewer');
+  if(role==='viewer') lockControls();
+  startRealtimeSync();
+  loadState();
+}
+
+function lockControls() {
+  ['wb-minus','wb-plus','rb-minus','rb-plus','launch-btn'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el) el.disabled=true;
+  });
+}
+
+// ── Chargement état initial ──
+async function loadState() {
+  const { data, error } = await supabase.from('dice_state').select('payload').eq('id',1).single();
+  if(error||!data||data.payload==='{}') { initDice(false); renderDice(false); return; }
+  try {
+    const s=JSON.parse(data.payload);
+    whites=s.whites||3; reds=s.reds||2; dice=s.dice||[]; rolled=s.rolled||false;
+    document.getElementById('white-count').textContent=whites;
+    document.getElementById('red-count').textContent=reds;
+    if(rolled){
+      document.getElementById('dice-label').textContent='Dés';
+      document.getElementById('launch-btn').textContent='🎲 Relancer les dés libres';
+    }
+    renderDice(false);
+  } catch(e){ initDice(false); renderDice(false); }
+}
+
+// ── Sync Realtime ──
+function startRealtimeSync() {
+  setSyncStatus('syncing','Connexion…');
+  channel = supabase.channel('dice-room')
+    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'dice_state'},payload=>{
+      if(isSyncing) return;
+      try {
+        const s=JSON.parse(payload.new.payload);
+        whites=s.whites||whites; reds=s.reds||reds;
+        dice=s.dice||dice; rolled=s.rolled||rolled;
+        document.getElementById('white-count').textContent=whites;
+        document.getElementById('red-count').textContent=reds;
+        if(rolled){
+          document.getElementById('dice-label').textContent='Dés';
+          document.getElementById('launch-btn').textContent='🎲 Relancer les dés libres';
+        }
+        renderDice(false);
+      } catch(e){}
+    })
+    .subscribe(status=>{
+      if(status==='SUBSCRIBED') setSyncStatus('live','En direct');
+      else setSyncStatus('syncing','Reconnexion…');
+    });
+}
+
+async function pushState() {
+  if(currentRole!=='launcher') return;
+  isSyncing=true;
+  setSyncStatus('syncing','Envoi…');
+  const payload=JSON.stringify({whites,reds,dice,rolled});
+  await supabase.from('dice_state').update({payload}).eq('id',1);
+  setTimeout(()=>{isSyncing=false; setSyncStatus('live','En direct');},600);
+}
+
+function setSyncStatus(state, label) {
+  const dot=document.getElementById('sync-dot');
+  const lbl=document.getElementById('sync-label');
+  dot.className='sync-dot '+(state==='live'?'live':state==='syncing'?'syncing':'');
+  lbl.textContent=label;
+}
+
+// ── Logique dés ──
+function changeCount(color, delta) {
+  if(currentRole!=='launcher') return;
+  if(color==='white'){whites=Math.max(0,Math.min(10,whites+delta));document.getElementById('white-count').textContent=whites;}
+  else{reds=Math.max(0,Math.min(10,reds+delta));document.getElementById('red-count').textContent=reds;}
+  initDice(true); renderDice(false); pushState();
+}
+
+function initDice(preserve) {
+  const total=whites+reds, nd=[];
+  for(let i=0;i<total;i++){
+    const color=i<whites?'white':'red';
+    const ex=preserve&&dice[i]&&dice[i].color===color?dice[i]:null;
+    nd.push(ex||{color,value:null,locked:false,modified:false});
+  }
+  dice=nd;
+}
+
+function rollDice() {
+  if(currentRole!=='launcher') return;
+  rolled=true;
+  dice.forEach(d=>{if(!d.locked&&d.value===null){d.value=Math.ceil(Math.random()*10);}});
+  document.getElementById('dice-label').textContent='Dés';
+  document.getElementById('launch-btn').textContent='🎲 Relancer les dés libres';
+  renderDice(true); pushState();
+}
+
+function adjustDie(i, dir) {
+  if(currentRole!=='launcher') return;
+  const d=dice[i]; if(d.locked) return;
+  const adj=ADJ_MAP[d.value];
+  if(!adj||adj==='ten') return;
+  d.value=dir==='minus'?adj[0]:adj[1]; d.modified=true;
+  renderDice(false); pushState();
+}
+
+function setVal(i, v) {
+  if(currentRole!=='launcher') return;
+  const d=dice[i]; if(d.locked) return;
+  let val=parseInt(v);
+  if(isNaN(val)||val<1) val=1;
+  if(val>10) val=10;
+  d.value=val; d.modified=true;
+  renderDice(false); pushState();
+}
+
+function toggleLock(i) {
+  if(currentRole!=='launcher') return;
+  dice[i].locked=!dice[i].locked;
+  renderDice(false); pushState();
+}
+
+// ── SVG d10 ──
+function makeDieSVG(d, i, animate) {
+  const ns='http://www.w3.org/2000/svg';
+  const W=90, H=96;
+  const svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.setAttribute('width','100%');
+  svg.setAttribute('style','display:block');
+
+  const isModified=d.modified, isLocked=d.locked, isWhite=d.color==='white', hasValue=d.value!==null;
+  let bodyFill,bodyStroke,ridgeStroke,textFill,labelFill,inputLineColor;
+
+  if(isModified){bodyFill='#1a1a1a';bodyStroke='#444';ridgeStroke='#555';textFill='#fff';labelFill='#888';inputLineColor='#666';}
+  else if(isWhite){bodyFill='#f2f2f2';bodyStroke='#bbb';ridgeStroke='#ccc';textFill='#1a1a1a';labelFill='#aaa';inputLineColor='#bbb';}
+  else{bodyFill='#E24B4A';bodyStroke='#a83030';ridgeStroke='#a02828';textFill='#fff';labelFill='#f7b0b0';inputLineColor='#f09090';}
+
+  const cx=45, cy=50;
+  function polyPts(cx,cy,rO,rI,off){
+    const p=[];
+    for(let k=0;k<10;k++){const a=((k*36)+off)*Math.PI/180;const r=k%2===0?rO:rI;p.push(`${(cx+r*Math.cos(a)).toFixed(2)},${(cy+r*Math.sin(a)).toFixed(2)}`);}
+    return p.join(' ');
+  }
+
+  const shadow=document.createElementNS(ns,'polygon');
+  shadow.setAttribute('points',polyPts(cx+2,cy+3,40,22,-90));
+  shadow.setAttribute('fill',isModified?'#000':isWhite?'#ccc':'#a02020');
+  shadow.setAttribute('opacity','0.35');
+  svg.appendChild(shadow);
+
+  const body=document.createElementNS(ns,'polygon');
+  body.setAttribute('points',polyPts(cx,cy,40,22,-90));
+  body.setAttribute('fill',bodyFill);
+  body.setAttribute('stroke',bodyStroke);
+  body.setAttribute('stroke-width','1');
+  svg.appendChild(body);
+
+  for(let k=0;k<10;k+=2){
+    const angle=((k*36)-90)*Math.PI/180;
+    const line=document.createElementNS(ns,'line');
+    line.setAttribute('x1',cx);line.setAttribute('y1',cy);
+    line.setAttribute('x2',(cx+40*Math.cos(angle)).toFixed(2));
+    line.setAttribute('y2',(cy+40*Math.sin(angle)).toFixed(2));
+    line.setAttribute('stroke',ridgeStroke);line.setAttribute('stroke-width','0.6');line.setAttribute('opacity','0.5');
+    svg.appendChild(line);
+  }
+
+  const inner=document.createElementNS(ns,'polygon');
+  inner.setAttribute('points',polyPts(cx,cy,28,16,-90));
+  inner.setAttribute('fill','none');inner.setAttribute('stroke',ridgeStroke);
+  inner.setAttribute('stroke-width','0.5');inner.setAttribute('opacity','0.4');
+  svg.appendChild(inner);
+
+  const lbl=document.createElementNS(ns,'text');
+  lbl.setAttribute('x',cx);lbl.setAttribute('y',18);lbl.setAttribute('text-anchor','middle');
+  lbl.setAttribute('font-size','9');lbl.setAttribute('fill',labelFill);
+  lbl.setAttribute('font-family','-apple-system,BlinkMacSystemFont,sans-serif');
+  lbl.textContent=`#${i+1}`;
+  svg.appendChild(lbl);
+
+  if(hasValue){
+    const fs=d.value===10?22:26;
+    const valT=document.createElementNS(ns,'text');
+    valT.setAttribute('x',cx);valT.setAttribute('y',cy+9);
+    valT.setAttribute('text-anchor','middle');valT.setAttribute('font-size',fs);
+    valT.setAttribute('font-weight','500');valT.setAttribute('fill',textFill);
+    valT.setAttribute('font-family','-apple-system,BlinkMacSystemFont,sans-serif');
+    if(animate&&!isLocked) valT.style.cssText='animation:fadeIn .35s ease-out';
+    valT.textContent=String(d.value);
+    svg.appendChild(valT);
+  }
+
+  if(!isLocked&&currentRole==='launcher'){
+    const lineY=H-10;
+    const inputLine=document.createElementNS(ns,'line');
+    inputLine.setAttribute('x1',cx-18);inputLine.setAttribute('y1',lineY);
+    inputLine.setAttribute('x2',cx+18);inputLine.setAttribute('y2',lineY);
+    inputLine.setAttribute('stroke',inputLineColor);inputLine.setAttribute('stroke-width','0.8');
+    svg.appendChild(inputLine);
+
+    const fo=document.createElementNS(ns,'foreignObject');
+    fo.setAttribute('x',cx-18);fo.setAttribute('y',H-18);fo.setAttribute('width','36');fo.setAttribute('height','16');
+    const inp=document.createElement('input');
+    inp.type='number';inp.min=1;inp.max=10;
+    inp.style.cssText=`width:100%;text-align:center;font-size:10px;border:none;background:transparent;color:${inputLineColor};outline:none;padding:0;`;
+    inp.addEventListener('change',()=>setVal(i,inp.value));
+    fo.appendChild(inp);
+    svg.appendChild(fo);
+  }
+  return svg;
+}
+
+function renderDice(animate){
+  const grid=document.getElementById('dice-grid');
+  grid.innerHTML='';
+  dice.forEach((d,i)=>{
+    const wrap=document.createElement('div'); wrap.className='die-wrap';
+    const svgWrap=document.createElement('div'); svgWrap.className='die-svg-wrap';
+    svgWrap.appendChild(makeDieSVG(d,i,animate));
+    wrap.appendChild(svgWrap);
+
+    if(currentRole==='launcher'){
+      const ctrl=document.createElement('div'); ctrl.className='die-controls-row';
+      const adj=d.value!==null?ADJ_MAP[d.value]:undefined;
+      const canAdj=rolled&&d.value!==null&&adj&&adj!=='ten'&&!d.locked;
+      const btnM=document.createElement('button'); btnM.className='adj-btn'; btnM.textContent='−'; btnM.disabled=!canAdj;
+      if(canAdj) btnM.title=`→ ${adj[0]}`; btnM.onclick=()=>adjustDie(i,'minus');
+      const lockBtn=document.createElement('button'); lockBtn.className='lock-btn'+(d.locked?' locked':'');
+      lockBtn.innerHTML=d.locked?'🔒':'🔓'; lockBtn.onclick=()=>toggleLock(i);
+      const btnP=document.createElement('button'); btnP.className='adj-btn'; btnP.textContent='+'; btnP.disabled=!canAdj;
+      if(canAdj) btnP.title=`→ ${adj[1]}`; btnP.onclick=()=>adjustDie(i,'plus');
+      ctrl.appendChild(btnM); ctrl.appendChild(lockBtn); ctrl.appendChild(btnP);
+      wrap.appendChild(ctrl);
+    }
+
+    if(rolled&&d.value===10&&!d.locked&&currentRole==='launcher'){
+      const note=document.createElement('div'); note.className='ten-note'; note.textContent='Saisir 1–8'; wrap.appendChild(note);
+    }
+    if(rolled&&d.value===9){
+      const note=document.createElement('div'); note.className='ten-note'; note.textContent='Non modifiable'; wrap.appendChild(note);
+    }
+    grid.appendChild(wrap);
+  });
+}
+
+// ── Lancement ──
+const styleEl=document.createElement('style');
+styleEl.textContent='@keyframes fadeIn{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:scale(1)}}';
+document.head.appendChild(styleEl);
+
+initSupabase();
+initDice(false);
+</script>
+</body>
+</html>
